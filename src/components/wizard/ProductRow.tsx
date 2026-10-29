@@ -15,9 +15,9 @@ export function ProductRow({ product, quantity, onInc, onDec }: ProductRowProps)
   const isFree = product.isFree === true;
 
   return (
-    <div className="flex items-center justify-between py-2 border-b border-gray-200">
+    <div className="flex flex-col gap-2 border-b border-gray-200 py-2 sm:flex-row sm:items-center sm:justify-between">
       {/* Labels */}
-      <div className="flex flex-col min-w-0 flex-1 pr-4">
+      <div className="flex flex-col min-w-0 sm:flex-1 sm:pr-4">
         <span className="text-base font-bold text-black leading-tight">
           {product.label.it}
         </span>
@@ -28,7 +28,7 @@ export function ProductRow({ product, quantity, onInc, onDec }: ProductRowProps)
 
       {/* Price + quantity */}
       {isFree ? (
-        <div className="flex flex-col items-end text-right shrink-0">
+        <div className="flex flex-col items-end text-right self-end sm:shrink-0">
           <span className="text-lg font-bold text-black leading-tight">
             Gratis
           </span>
@@ -37,7 +37,7 @@ export function ProductRow({ product, quantity, onInc, onDec }: ProductRowProps)
           </span>
         </div>
       ) : (
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-3 self-end sm:shrink-0">
           <span className="text-base font-bold tabular-nums text-black">
             {formatChf(product.priceCents)}
           </span>

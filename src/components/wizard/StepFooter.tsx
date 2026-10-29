@@ -42,7 +42,7 @@ export function StepFooter() {
             Totale{' '}
             <span className="italic font-normal text-gray-400">Total</span>
           </span>
-          <span className="text-2xl font-black tabular-nums text-black leading-tight">
+          <span className="text-2xl font-black tabular-nums text-black leading-tight whitespace-nowrap">
             {formatChf(total)}
           </span>
         </div>
@@ -50,7 +50,7 @@ export function StepFooter() {
         {/* Continue button (with optional season-ticket hint to its left) */}
         <div className="flex items-center gap-3 shrink-0">
           {showSeasonHint && (
-            <p className="whitespace-nowrap text-right text-[11px] leading-tight text-gray-500">
+            <p className="hidden whitespace-nowrap text-right text-[11px] leading-tight text-gray-500 sm:block">
               Premi «Continua» per le scarpette.
               <br />
               <span className="italic text-gray-400">
@@ -61,7 +61,7 @@ export function StepFooter() {
           <button
             onClick={handleContinue}
             disabled={continueDisabled}
-            className={`rounded-3xl px-8 py-3 transition-colors flex flex-col items-center shrink-0 ${
+            className={`rounded-3xl px-5 py-3 sm:px-8 transition-colors flex flex-col items-center shrink-0 ${
               continueDisabled
                 ? 'cursor-not-allowed bg-gray-100'
                 : 'bg-black text-white hover:bg-gray-800 active:bg-gray-700'

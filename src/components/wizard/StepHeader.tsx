@@ -54,7 +54,7 @@ export function StepHeader() {
             className={`${pillClasses} flex-1`}
             aria-current={isActive ? "step" : undefined}
           >
-            {num} {label}
+            {num} <span className="hidden sm:inline">{label}</span>
           </button>
         );
       })}
