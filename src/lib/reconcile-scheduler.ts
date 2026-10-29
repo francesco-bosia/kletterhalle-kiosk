@@ -11,7 +11,7 @@ let sweepRunning = false;
 
 export type SweepResult =
   | { skipped: true }
-  | { skipped: false; attempted: number; fulfilled: number }
+  | { skipped: false; attempted: number; fulfilled: number; expired: number }
   | { skipped: false; error: true };
 
 /**
@@ -24,9 +24,9 @@ export async function runSweepSafely(): Promise<SweepResult> {
   sweepRunning = true;
   try {
     const result = await reconcileWith(getStripe());
-    if (result.attempted > 0) {
+    if (result.attempted > 0 || result.expired > 0) {
       console.log(
-        `[reconcile] attempted=${result.attempted} fulfilled=${result.fulfilled}`
+        `[reconcile] attempted=${result.attempted} fulfilled=${result.fulfilled} expired=${result.expired}`
       );
     }
     return { skipped: false, ...result };

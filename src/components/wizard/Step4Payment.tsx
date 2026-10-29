@@ -11,6 +11,13 @@ const TAP_TIMEOUT_MS = 30_000; // spec: 30s tap window
 const CANCEL_GRACE_MS = 10_000; // spec: grace when cancel hits a busy reader
 const PAYMENT_POLL_MS = 1_000;
 const READER_POLL_MS = 10_000;
+const TWINT_POLL_MS = 2_000;
+// QR validity chosen by the gym: 1 minute on screen. Server-side cleanup is
+// the reconcile sweep's expire leg at 120 s (TWINT_EXPIRY_SECONDS in
+// src/lib/reconcile.ts) — keep the two in sync; the 60 s margin covers a
+// phone confirm already in flight when the countdown hits zero.
+const TWINT_QR_TIMEOUT_MS = 60_000;
+const TWINT_EXPIRED_NOTICE_MS = 3_000; // expired message before returning to the picker
 
 function declineMessage(code: string | null, lang: 'it' | 'en'): string {
   // failure codes are not for display logic per Stripe docs — one friendly
@@ -172,6 +179,109 @@ export function Step4Payment() {
     };
   }, [payment.method, phase, payment.paymentIntentId, lang, dispatch]);
 
+  // ── TWINT QR polling: 0.5 Hz while the QR is on screen; 60s validity ───────
+  // The kiosk never navigates — the customer's phone hosts Stripe's page and
+  // this poll flips the kiosk to success when the server observes `paid`.
+  const twintCancelRequested = useRef(false);
+  const [twintSecondsLeft, setTwintSecondsLeft] = useState<number | null>(null);
+  const [twintExpired, setTwintExpired] = useState(false);
+
+  useEffect(() => {
+    if (payment.method !== 'twint' || phase !== 'paying' || !payment.checkoutSessionId) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- reset when leaving the TWINT paying screen
+      setTwintSecondsLeft(null);
+      setTwintExpired(false);
+      return;
+    }
+    const sessionId = payment.checkoutSessionId;
+    let active = true;
+    let tickRunning = false;
+    let noticeTimer: ReturnType<typeof setTimeout> | null = null;
+    const startedAt = Date.now();
+    twintCancelRequested.current = false;
+    setTwintSecondsLeft(Math.ceil(TWINT_QR_TIMEOUT_MS / 1000));
+
+    const stop = (fn: () => void) => {
+      if (!active) return;
+      active = false;
+      fn();
+    };
+
+    const showExpiredThenRetry = () => {
+      setTwintExpired(true);
+      noticeTimer = setTimeout(
+        () => stop(() => dispatch({ type: 'RETRY_PAYMENT' })),
+        TWINT_EXPIRED_NOTICE_MS
+      );
+    };
+
+    // "Annulla" — expire the session server-side, outcome-aware: a payment
+    // that landed in the race window wins over the cancel.
+    const requestCancel = async () => {
+      try {
+        const res = await fetch('/api/payments/twint-cancel', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sessionId }),
+        });
+        const data = await res.json();
+        if (data.state === 'succeeded') {
+          stop(() => dispatch({ type: 'PAYMENT_SUCCEEDED', transactionId: sessionId }));
+          return;
+        }
+      } catch {
+        // expire is best-effort; the sweep backstops a still-open session
+      }
+      stop(() => dispatch({ type: 'RETRY_PAYMENT' }));
+    };
+
+    const tick = async () => {
+      if (!active || tickRunning) return;
+      tickRunning = true;
+      try {
+        const elapsed = Date.now() - startedAt;
+        setTwintSecondsLeft(Math.max(0, Math.ceil((TWINT_QR_TIMEOUT_MS - elapsed) / 1000)));
+
+        if (twintCancelRequested.current) {
+          await requestCancel();
+          return;
+        }
+        if (elapsed >= TWINT_QR_TIMEOUT_MS) {
+          // Countdown hit zero. Deliberately NO cancel call here: the
+          // reconcile sweep's expire leg (120 s threshold) owns server-side
+          // cleanup on the abandonment path, so a phone confirm already in
+          // flight between now and then still pays — and still fulfills.
+          showExpiredThenRetry();
+          return;
+        }
+
+        try {
+          const res = await fetch(`/api/payments/twint-state?sessionId=${encodeURIComponent(sessionId)}`);
+          if (!res.ok) return; // transient — keep polling
+          const data = await res.json();
+          if (!active) return;
+          if (data.state === 'succeeded') {
+            stop(() => dispatch({ type: 'PAYMENT_SUCCEEDED', transactionId: sessionId }));
+          } else if (data.state === 'expired') {
+            showExpiredThenRetry();
+          }
+        } catch {
+          // transient poll error — keep polling; the countdown bounds the wait
+        }
+      } finally {
+        tickRunning = false;
+      }
+    };
+
+    const id = setInterval(() => void tick(), TWINT_POLL_MS);
+    void tick();
+    return () => {
+      active = false;
+      clearInterval(id);
+      if (noticeTimer) clearTimeout(noticeTimer);
+    };
+  }, [payment.method, phase, payment.checkoutSessionId, dispatch]);
+
   // ── Card flow: create PI (unless retrying) and push it to the reader ───────
   const handleCardPayment = useCallback(
     async (existingPiId?: string) => {
@@ -260,13 +370,21 @@ export function Step4Payment() {
         return;
       }
 
-      // Redirect to Stripe Checkout. Fulfillment (print + log) is fully
-      // server-side: the /success fast-path or the reconcile sweep.
-      if (data.checkoutUrl) {
-        window.location.href = data.checkoutUrl;
-      } else {
-        dispatch({ type: 'PAYMENT_FAILED', error: 'No checkout URL received' });
+      if (!data.checkoutUrl || !data.sessionId) {
+        dispatch({ type: 'PAYMENT_FAILED', error: 'No checkout session received' });
+        return;
       }
+
+      // The QR goes on the kiosk screen; the kiosk never navigates away.
+      // The customer's phone hosts Stripe's checkout; fulfillment is fully
+      // server-side: this poll → twint-state, reconcile sweep as backstop.
+      dispatch({
+        type: 'PAYMENT_STARTED',
+        paymentIntentId: '',
+        clientSecret: '',
+        checkoutSessionId: data.sessionId as string,
+        qrSvg: typeof data.qrSvg === 'string' ? data.qrSvg : null,
+      });
     } catch (err) {
       dispatch({
         type: 'PAYMENT_FAILED',
@@ -527,7 +645,8 @@ export function Step4Payment() {
           </button>
         )}
 
-        {phase === 'paying' && (
+        {/* Waiting for the create round-trip */}
+        {phase === 'paying' && !payment.checkoutSessionId && (
           <div className="flex items-center gap-2">
             <svg
               className="h-5 w-5 animate-spin text-black"
@@ -550,6 +669,47 @@ export function Step4Payment() {
             </svg>
             <span className="text-sm text-gray-600">{t('payment.processing', lang)}</span>
           </div>
+        )}
+
+        {/* QR on the kiosk screen; the customer's phone pays on Stripe */}
+        {phase === 'paying' && payment.checkoutSessionId && !twintExpired && (
+          <>
+            <h2 className="text-xl font-bold text-gray-900">
+              {t('payment.scanToPay', lang)}
+            </h2>
+            <div
+              className="rounded-2xl bg-white p-3 shadow [&_svg]:block [&_svg]:h-auto [&_svg]:max-w-full"
+              dangerouslySetInnerHTML={{ __html: payment.qrSvg ?? '' }}
+            />
+            <div className="flex items-center gap-2">
+              <svg className="h-5 w-5 animate-spin text-black" fill="none" viewBox="0 0 24 24">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
+              </svg>
+              <span className="text-sm text-gray-600">
+                {t('payment.qrExpiresIn', lang)}{' '}
+                <span className="font-mono">
+                  {Math.floor((twintSecondsLeft ?? 0) / 60)}:
+                  {String((twintSecondsLeft ?? 0) % 60).padStart(2, '0')}
+                </span>
+              </span>
+            </div>
+            <button
+              onClick={() => {
+                twintCancelRequested.current = true;
+              }}
+              className="rounded-xl border-2 border-gray-300 px-8 py-3 text-base font-semibold text-gray-700 transition-colors hover:border-gray-400 active:bg-gray-100"
+            >
+              {t('payment.cancelCountdown', lang)}
+            </button>
+          </>
+        )}
+
+        {/* Validity window ran out (or Stripe expired the session) */}
+        {phase === 'paying' && twintExpired && (
+          <p className="text-lg font-semibold text-gray-900">
+            {t('payment.twintSessionExpired', lang)}
+          </p>
         )}
       </div>
     );

@@ -41,6 +41,57 @@ describe('wizard penalty view', () => {
   });
 });
 
+describe('TWINT checkout session in payment state', () => {
+  it('PAYMENT_STARTED stores checkoutSessionId and qrSvg and flips to paying', () => {
+    const next = wizardReducer(createInitialState(), {
+      type: 'PAYMENT_STARTED',
+      paymentIntentId: '',
+      clientSecret: '',
+      checkoutSessionId: 'cs_test_123',
+      qrSvg: '<svg/>',
+    });
+    expect(next.phase).toBe('paying');
+    expect(next.payment.checkoutSessionId).toBe('cs_test_123');
+    expect(next.payment.qrSvg).toBe('<svg/>');
+  });
+
+  it('PAYMENT_STARTED without session fields leaves them null (card path)', () => {
+    const next = wizardReducer(createInitialState(), {
+      type: 'PAYMENT_STARTED',
+      paymentIntentId: 'pi_test_123',
+      clientSecret: 'sec',
+    });
+    expect(next.payment.checkoutSessionId).toBeNull();
+    expect(next.payment.qrSvg).toBeNull();
+  });
+
+  it('PAYMENT_SUCCEEDED can carry the checkout session id as the transaction id', () => {
+    const start = wizardReducer(createInitialState(), {
+      type: 'PAYMENT_STARTED',
+      paymentIntentId: '',
+      clientSecret: '',
+      checkoutSessionId: 'cs_test_123',
+      qrSvg: '<svg/>',
+    });
+    const next = wizardReducer(start, { type: 'PAYMENT_SUCCEEDED', transactionId: 'cs_test_123' });
+    expect(next.phase).toBe('success');
+    expect(next.payment.transactionId).toBe('cs_test_123');
+  });
+
+  it('RETRY_PAYMENT clears checkoutSessionId and qrSvg', () => {
+    const start = wizardReducer(createInitialState(), {
+      type: 'PAYMENT_STARTED',
+      paymentIntentId: '',
+      clientSecret: '',
+      checkoutSessionId: 'cs_test_123',
+      qrSvg: '<svg/>',
+    });
+    const next = wizardReducer(start, { type: 'RETRY_PAYMENT' });
+    expect(next.payment.checkoutSessionId).toBeNull();
+    expect(next.payment.qrSvg).toBeNull();
+  });
+});
+
 describe('isContinueDisabled', () => {
   it('allows leaving the tickets step (step 1) with an empty cart', () => {
     expect(isContinueDisabled('normal', 1, 0)).toBe(false);

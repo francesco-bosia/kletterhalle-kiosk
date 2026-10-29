@@ -32,6 +32,8 @@ export interface WizardState {
     method: 'card' | 'twint' | null;
     paymentIntentId: string | null;
     clientSecret: string | null;
+    checkoutSessionId: string | null;
+    qrSvg: string | null;
     transactionId: string | null;
     statusMessage: string | null;
     error: string | null;
@@ -48,7 +50,13 @@ export type WizardAction =
   | { type: 'GO_TO_STEP'; step: 1 | 2 | 3 | 4 }
   | { type: 'SET_LANG'; lang: Lang }
   | { type: 'SET_METHOD'; method: 'card' | 'twint' }
-  | { type: 'PAYMENT_STARTED'; paymentIntentId: string; clientSecret: string }
+  | {
+      type: 'PAYMENT_STARTED';
+      paymentIntentId: string;
+      clientSecret: string;
+      checkoutSessionId?: string | null;
+      qrSvg?: string | null;
+    }
   | { type: 'PAYMENT_SUCCEEDED'; transactionId: string }
   | { type: 'PAYMENT_FAILED'; error: string }
   | { type: 'RETRY_PAYMENT' }
@@ -69,6 +77,8 @@ export function createInitialState(): WizardState {
       method: null,
       paymentIntentId: null,
       clientSecret: null,
+      checkoutSessionId: null,
+      qrSvg: null,
       transactionId: null,
       statusMessage: null,
       error: null,
@@ -110,6 +120,8 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
           ...state.payment,
           paymentIntentId: action.paymentIntentId,
           clientSecret: action.clientSecret,
+          checkoutSessionId: action.checkoutSessionId ?? null,
+          qrSvg: action.qrSvg ?? null,
           statusMessage: null,
           error: null,
         },
@@ -145,6 +157,8 @@ export function wizardReducer(state: WizardState, action: WizardAction): WizardS
           method: null,
           paymentIntentId: null,
           clientSecret: null,
+          checkoutSessionId: null,
+          qrSvg: null,
           transactionId: null,
           statusMessage: null,
           error: null,

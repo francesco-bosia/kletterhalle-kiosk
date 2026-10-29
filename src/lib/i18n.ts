@@ -78,6 +78,15 @@ const MESSAGES = {
       en: 'Payment terminal error. Please try again.',
     },
     cancelCountdown: { it: 'Annulla', en: 'Cancel' },
+    scanToPay: {
+      it: "Scansiona il codice con l'app TWINT",
+      en: 'Scan the code with your TWINT app',
+    },
+    qrExpiresIn: { it: 'Il codice scade tra', en: 'Code expires in' },
+    twintSessionExpired: {
+      it: 'Sessione di pagamento scaduta. Riprova.',
+      en: 'Payment session expired. Please try again.',
+    },
   },
   idle: {
     title: { it: 'Sei ancora qui?', en: 'Still there?' },

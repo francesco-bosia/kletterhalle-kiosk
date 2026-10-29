@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import QRCode from 'qrcode';
 import { getStripe } from '@/lib/stripe';
 import { getProductById } from '@/lib/catalog';
 
@@ -70,6 +71,16 @@ export async function POST(request: NextRequest) {
     }
 
     if (paymentMethod === 'twint') {
+      // Production sets TWINT_SUCCESS_URL (plain URL, no session template):
+      // the customer's PHONE lands there after paying on Stripe's hosted
+      // page. Fulfillment does NOT depend on this return — the kiosk polls
+      // session state (api/payments/twint-state) and the reconcile sweep
+      // fulfills server-side. Unset (dev/test) keeps the app URLs so the
+      // /success fast-path still works when the phone can reach the server.
+      const twintReturnUrl = process.env.TWINT_SUCCESS_URL;
+      const success_url = twintReturnUrl ?? `${baseUrl}/success?session_id={CHECKOUT_SESSION_ID}`;
+      const cancel_url = twintReturnUrl ?? `${baseUrl}/`;
+
       const checkoutSession = await stripe.checkout.sessions.create({
         customer_email: 'kiosk@spluia.ch',
         payment_method_types: ['twint'],
@@ -84,8 +95,8 @@ export async function POST(request: NextRequest) {
           quantity: item.quantity,
         })),
         mode: 'payment',
-        success_url: `${baseUrl}/success?session_id={CHECKOUT_SESSION_ID}`,
-        cancel_url: `${baseUrl}/`,
+        success_url,
+        cancel_url,
         metadata: {
           cartData: JSON.stringify(items),
           itemCount: items.reduce((sum: number, item: CompactCartItem) => sum + item.qty, 0).toString(),
@@ -95,9 +106,28 @@ export async function POST(request: NextRequest) {
         },
       });
 
+      // The kiosk renders the session URL as a QR and never navigates.
+      if (!checkoutSession.url) {
+        return NextResponse.json(
+          { error: 'Checkout session has no URL' },
+          { status: 500 }
+        );
+      }
+      let qrSvg: string;
+      try {
+        qrSvg = await QRCode.toString(checkoutSession.url, { type: 'svg', width: 320, margin: 2 });
+      } catch (qrErr) {
+        console.error('QR generation failed for TWINT session:', qrErr);
+        return NextResponse.json(
+          { error: 'Failed to create payment' },
+          { status: 500 } // no QR = no payment possible; let the customer retry
+        );
+      }
+
       return NextResponse.json({
         checkoutUrl: checkoutSession.url,
         sessionId: checkoutSession.id,
+        qrSvg,
       });
     }
 
