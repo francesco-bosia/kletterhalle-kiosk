@@ -79,8 +79,8 @@ const MESSAGES = {
     },
     cancelCountdown: { it: 'Annulla', en: 'Cancel' },
     scanToPay: {
-      it: "Scansiona il codice con l'app TWINT",
-      en: 'Scan the code with your TWINT app',
+      it: 'Scansiona il codice',
+      en: 'Scan the code',
     },
     qrExpiresIn: { it: 'Il codice scade tra', en: 'Code expires in' },
     twintSessionExpired: {
