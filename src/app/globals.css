@@ -47,6 +47,10 @@ body {
    its own scrolling. */
 .device-frame-wrap {
   height: 100vh;
+  /* Mobile browsers: 100vh includes the strip behind the URL toolbar, which
+     pushed the footer out of view (Continua invisible on phones). dvh is the
+     toolbar-aware height; the vh line stays as fallback for old browsers. */
+  height: 100dvh;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -71,9 +75,11 @@ body {
   .device-frame-wrap {
     padding: 0;
     height: 100vh;
+    height: 100dvh;
   }
   .device-frame {
     height: 100vh;
+    height: 100dvh;
     width: 100vw;
     max-width: 100vw;
     aspect-ratio: auto;
