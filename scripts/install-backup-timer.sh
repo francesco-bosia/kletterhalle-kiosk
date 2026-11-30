@@ -48,7 +48,10 @@ print_status "Pi key present and passphrase-free"
 # code is unreliable when it gets no keys, so the re-check below is the gate.
 echo "Seeding NAS host key..."
 if ! ssh-keygen -F nastuechli >/dev/null 2>&1; then
-    ssh-keyscan -T 10 -t ed25519 nastuechli >> ~/.ssh/known_hosts
+    # `|| true`: keyscan's exit code is unreliable — the ssh-keygen -F re-check
+    # below is the gate. Without it, set -e would abort here and skip the
+    # friendly error when keyscan exits non-zero.
+    ssh-keyscan -T 10 -t ed25519 nastuechli >> ~/.ssh/known_hosts || true
 fi
 if ! ssh-keygen -F nastuechli >/dev/null 2>&1; then
     print_error "could not fetch NAS host key (NAS/Tailscale unreachable?)"
