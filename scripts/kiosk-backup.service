@@ -1,0 +1,18 @@
+[Unit]
+Description=Nightly backup of kiosk sales records to the NAS
+Wants=network-online.target
+After=network-online.target tailscaled.service
+# Retries below: at most 4 starts per 12 h, then the unit stays failed until the next timer run.
+StartLimitIntervalSec=12h
+StartLimitBurst=4
+
+[Service]
+Type=oneshot
+User=francesco
+ExecStart=/bin/bash /home/francesco/Documents/kletterhalle-kiosk/scripts/backup-to-nas.sh
+TimeoutStartSec=30min
+# Boot catch-up often runs before the tailnet/MagicDNS is up — retry instead of waiting a day.
+Restart=on-failure
+RestartSec=10min
+# Exit 2 = source dir missing: a config error, retrying won't help.
+RestartPreventExitStatus=2
