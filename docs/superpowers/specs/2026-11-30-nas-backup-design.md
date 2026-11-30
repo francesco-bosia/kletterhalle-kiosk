@@ -76,6 +76,9 @@ kletterhalle/                  ← the shared folder (existing)
 Each run writes a full snapshot into `daily/<today>/`. Same-day reruns
 (manual test, catch-up after power loss) rsync into the same dated folder —
 files only get added or grow, nothing is removed. No `--delete`, ever.
+If a rerun would replace a file on the NAS, the previous version is kept
+as `<name>.replaced-<HHMMSS>` (`rsync --backup`), so even same-day
+reruns never lose data.
 A gap day simply has no folder; the next snapshot contains everything since
 files on the Pi are append-only.
 
@@ -91,7 +94,7 @@ files on the Pi are append-only.
 pattern as `setup-systemd.sh`):
 
 - `kiosk-backup.service` — `Type=oneshot`, `User=francesco`,
-  `After=network-online.service tailscaled.service`.
+  `Wants=network-online.target`, `After=network-online.target tailscaled.service`.
 - `kiosk-backup.timer` — `OnCalendar=*-*-* 23:30` (local), `Persistent=true`
   (a run missed while powered off fires at next boot), daily.
 - The installer also seeds the NAS host key into `~/.ssh/known_hosts` via
