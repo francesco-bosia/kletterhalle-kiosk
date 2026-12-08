@@ -39,3 +39,20 @@ print_status "Firewall configured (SSH allowed; port 3000 loopback-only)"
 
 echo ""
 sudo ufw status verbose
+
+# Persistent journal: Debian's default (Storage=auto) keeps logs in RAM only
+# when /var/log/journal is absent, so everything before a reboot is lost -
+# exactly when a post-mortem needs it. Cap it so the SD card isn't worn.
+echo ""
+echo "Configuring persistent journal..."
+sudo mkdir -p /etc/systemd/journald.conf.d
+sudo tee /etc/systemd/journald.conf.d/persistent.conf >/dev/null <<'EOF'
+[Journal]
+Storage=persistent
+SystemMaxUse=200M
+MaxRetentionSec=1month
+EOF
+sudo systemctl restart systemd-journald
+# A restart alone keeps logging to /run; --flush moves the journal to disk.
+sudo journalctl --flush
+print_status "Persistent journal enabled (max 200M, 1 month)"
